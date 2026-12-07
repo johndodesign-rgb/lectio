@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Lectio — Natural Language Reader</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f0e0c">
@@ -26,12 +26,24 @@
     --surface2: #221f16;
     --border:   #2e2a1e;
     --amber:    #d4952a;
-    --amber-dim:#8a5f14;
+    --amber-dim:#8a5f14;   /* decorative only (borders, tints) — fails as text */
+    --amber-text:#b8822a;  /* muted amber that passes AA as text (4.9:1 on sheets) */
     --text:     #e8dfc8;
-    --text-dim: #7a7260;
+    --text-dim: #9a9078;   /* 5.2:1 on sheets, 6.1:1 on the page */
     --text-mid: #b0a488;
-    --danger:   #c0392b;
+    --control:  #7a7260;   /* edges of inputs, sliders, tracks: ≥3:1 everywhere */
+    --danger:   #e86a5c;   /* 6.1:1 on the page */
     --radius:   6px;
+    --reader-size: 1.15rem;
+  }
+
+  /* Visible keyboard focus everywhere */
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  :focus:not(:focus-visible) { outline: none; }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
   }
 
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -48,24 +60,30 @@
   /* ── Layout ── */
   #app {
     display: grid;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
     height: 100vh;
+    height: 100dvh;   /* excludes the phone's browser bars */
     max-width: 860px;
     margin: 0 auto;
-    padding: 0 24px;
+    padding: 0 max(24px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(24px, env(safe-area-inset-left));
   }
+
+  main { display: flex; flex-direction: column; min-height: 0; }
 
   /* ── Header ── */
   header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 20px 0 16px;
+    gap: 6px 16px;
+    padding: max(20px, env(safe-area-inset-top)) 0 16px;
     border-bottom: 1px solid var(--border);
   }
 
   .wordmark {
+    flex-shrink: 0;
+    line-height: 1.2;
     font-size: 1.4rem;
     font-weight: 300;
     letter-spacing: .18em;
@@ -75,10 +93,9 @@
 
   .wordmark span { font-style: italic; font-weight: 400; }
 
-  #app-version { cursor: pointer; }
   #diag-log {
     font-family: 'DM Mono', monospace;
-    font-size: .6rem;
+    font-size: .68rem;
     line-height: 1.5;
     color: var(--text-mid);
     white-space: pre-wrap;
@@ -90,27 +107,33 @@
     user-select: text;
     -webkit-user-select: text;
   }
-  .brand { display: flex; align-items: baseline; gap: 10px; flex-shrink: 0; }
-  header #file-meta { min-width: 0; margin-left: 12px; }
-  #app-version {
-    font-family: 'DM Mono', monospace;
-    font-size: .6rem;
-    letter-spacing: .05em;
-    color: var(--text-dim);
-    opacity: .7;
-    white-space: nowrap;
-  }
-
-  #file-meta {
-    font-family: 'DM Mono', monospace;
-    font-size: .68rem;
-    color: var(--text-dim);
-    text-align: right;
+  /* Book title — tap to open another book or close this one */
+  .book-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
     max-width: 420px;
+    min-height: 44px;
+    padding: 6px 10px;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    color: var(--text-mid);
+    font-family: 'DM Mono', monospace;
+    font-size: .72rem;
+    cursor: pointer;
+    transition: border-color .15s, color .15s;
+  }
+  .book-btn[hidden] { display: none; }
+  .book-btn:hover { border-color: var(--border); color: var(--text); }
+  #file-meta {
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .book-btn .chev { color: var(--amber-text); flex-shrink: 0; }
 
   /* ── Drop zone ── */
   #drop-zone {
@@ -150,10 +173,21 @@
     color: var(--text-dim);
   }
 
+  .touch-copy { display: none; }
+  /* Phones and tablets can't drag files: lead with the button instead */
+  @media (hover: none) and (pointer: coarse) {
+    #drop-zone { border-color: transparent; }
+    #drop-zone:hover { background: none; }
+    .drag-copy { display: none; }
+    .touch-copy { display: inline; }
+    .btn-upload { min-height: 52px; padding: 14px 40px; font-size: .85rem; }
+  }
+
   #file-input { display: none; }
 
   .btn-upload {
     margin-top: 8px;
+    min-height: 44px;
     padding: 10px 28px;
     background: transparent;
     border: 1px solid var(--amber-dim);
@@ -197,8 +231,11 @@
 
   #chapter-select {
     flex: 1;
+    min-width: 0;          /* lets a long title shrink instead of pushing the arrows off-screen */
+    text-overflow: ellipsis;
+    min-height: 36px;
     background: var(--surface);
-    border: 1px solid var(--border);
+    border: 1px solid var(--control);
     color: var(--text);
     font-family: 'DM Mono', monospace;
     font-size: .72rem;
@@ -207,11 +244,12 @@
     cursor: pointer;
   }
 
-  #chapter-select:focus { outline: 1px solid var(--amber); }
-
   .nav-btn {
+    flex-shrink: 0;
+    min-width: 44px;
+    min-height: 36px;
     background: var(--surface);
-    border: 1px solid var(--border);
+    border: 1px solid var(--control);
     color: var(--text-mid);
     padding: 6px 12px;
     border-radius: var(--radius);
@@ -221,7 +259,7 @@
   }
 
   .nav-btn:hover:not(:disabled) { color: var(--amber); border-color: var(--amber-dim); }
-  .nav-btn:disabled { opacity: .3; cursor: default; }
+  .nav-btn:disabled { opacity: .35; cursor: default; }
 
   /* ── Text area ── */
   #text-display {
@@ -254,7 +292,7 @@
   #teleprompter-band.active { display: block; }
 
   #text-content {
-    font-size: 1.15rem;
+    font-size: var(--reader-size);
     line-height: 1.85;
     color: var(--text);
     white-space: pre-wrap;
@@ -265,12 +303,7 @@
     padding-bottom: 40vh;
   }
 
-  /* Clickable word spans — no highlight, just cursor */
-  .word-span { cursor: pointer; border-radius: 2px; }
-  .word-span:hover { background: rgba(255,255,255,.05); }
-  .speaking-word { /* no visual highlight — band does the work */ }
-
-  /* Clickable word spans */
+  /* Clickable word spans (tap a word to read from there) */
   .word-span {
     cursor: pointer;
     border-radius: 2px;
@@ -280,7 +313,9 @@
 
   /* ── Progress bar ── */
   #progress-track {
-    height: 12px;
+    height: 28px;
+    margin: 0 -2px;
+    padding: 0 2px;
     background: transparent;
     position: relative;
     flex-shrink: 0;
@@ -293,13 +328,14 @@
     content: '';
     position: absolute;
     left: 0; right: 0;
-    height: 2px;
-    background: var(--border);
+    left: 2px; right: 2px;
+    height: 3px;
+    background: var(--control);
     border-radius: 2px;
   }
 
   #progress-fill {
-    height: 2px;
+    height: 3px;
     background: var(--amber);
     width: 0%;
     transition: width .3s;
@@ -314,31 +350,28 @@
     right: -4px;
     top: 50%;
     transform: translateY(-50%);
-    width: 8px;
-    height: 8px;
+    width: 12px;
+    height: 12px;
     background: var(--amber);
     border-radius: 50%;
-    opacity: 0;
-    transition: opacity .15s;
   }
-
-  #progress-track:hover #progress-fill::after { opacity: 1; }
 
   /* ── Player controls ── */
   #player {
-    padding: 16px 0 20px;
+    padding: 10px 0 16px;
     border-top: 1px solid var(--border);
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 10px;
   }
 
+  /* Transport: the four controls you need mid-chapter, big enough to hit while walking */
   .controls-row {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 14px;
+    gap: 20px;
   }
 
   .ctrl-btn {
@@ -346,12 +379,12 @@
     border: none;
     color: var(--text-mid);
     cursor: pointer;
-    font-size: 1.1rem;
+    font-size: 1.35rem;
     padding: 8px;
     border-radius: 50%;
     transition: color .15s, background .15s;
-    width: 38px;
-    height: 38px;
+    width: 52px;
+    height: 52px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -360,8 +393,8 @@
   .ctrl-btn:hover { color: var(--amber); background: rgba(212,149,42,.08); }
 
   #play-btn {
-    width: 52px;
-    height: 52px;
+    width: 68px;
+    height: 68px;
     background: var(--amber);
     color: var(--bg);
     border-radius: 50%;
@@ -377,72 +410,92 @@
   #play-btn:hover { background: #e6a830; transform: scale(1.05); }
   #play-btn:active { transform: scale(.97); }
 
-  /* settings row */
-  .settings-row {
-    display: flex;
+  /* Bar under the transport: speed chip · status · settings */
+  .player-bar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
     gap: 12px;
-    flex-wrap: wrap;
   }
 
-  .setting {
+  .chip-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 6px 12px;
+    background: var(--surface);
+    border: 1px solid var(--control);
+    border-radius: 20px;
+    color: var(--text-mid);
+    font-family: 'DM Mono', monospace;
+    font-size: .72rem;
+    letter-spacing: .04em;
+    cursor: pointer;
+    transition: color .15s, border-color .15s;
+  }
+  .chip-btn:hover, .chip-btn[aria-expanded="true"] { color: var(--amber); border-color: var(--amber); }
+  .chip-btn .gear { font-size: .95rem; line-height: 1; }
+
+  /* Speed panel opens under the bar from the speed chip */
+  .speed-panel {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 12px;
+    padding: 4px 2px;
   }
-
-  .setting label {
+  .speed-panel[hidden] { display: none; }
+  .speed-panel label {
     font-family: 'DM Mono', monospace;
-    font-size: .65rem;
+    font-size: .68rem;
     color: var(--text-dim);
     letter-spacing: .06em;
-    white-space: nowrap;
   }
+  .speed-panel input[type=range] { flex: 1; }
 
   input[type=range] {
     -webkit-appearance: none;
-    width: 90px;
-    height: 2px;
-    background: var(--border);
-    border-radius: 2px;
+    appearance: none;
+    height: 32px;            /* touch area; the visible track is drawn below */
+    background: transparent;
     cursor: pointer;
   }
-
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 3px; background: var(--control); border-radius: 2px;
+  }
+  input[type=range]::-moz-range-track {
+    height: 3px; background: var(--control); border-radius: 2px;
+  }
   input[type=range]::-webkit-slider-thumb {
     -webkit-appearance: none;
-    width: 12px;
-    height: 12px;
+    width: 24px;
+    height: 24px;
+    margin-top: -10.5px;
     background: var(--amber);
+    border: 0;
     border-radius: 50%;
   }
-
-  select.setting-select {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-mid);
-    font-family: 'DM Mono', monospace;
-    font-size: .65rem;
-    padding: 4px 8px;
-    border-radius: var(--radius);
-    cursor: pointer;
-    max-width: 160px;
+  input[type=range]::-moz-range-thumb {
+    width: 24px; height: 24px; background: var(--amber); border: 0; border-radius: 50%;
   }
 
   .setting-val {
     font-family: 'DM Mono', monospace;
-    font-size: .65rem;
-    color: var(--amber-dim);
-    min-width: 28px;
+    font-size: .72rem;
+    color: var(--amber-text);
+    min-width: 36px;
+    text-align: right;
   }
 
   /* ── Status ── */
   #status-bar {
     font-family: 'DM Mono', monospace;
-    font-size: .65rem;
+    font-size: .68rem;
+    line-height: 1.4;
     color: var(--text-dim);
     text-align: center;
     letter-spacing: .05em;
+    overflow-wrap: anywhere;
   }
 
   /* ── Loading overlay ── */
@@ -494,29 +547,51 @@
     letter-spacing: .08em;
   }
 
-  /* ── Error ── */
+  /* ── Error ── stays until dismissed or replaced */
   #error-msg {
-    display: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
     font-family: 'DM Mono', monospace;
     font-size: .75rem;
     color: var(--danger);
     text-align: center;
-    padding: 10px;
+    padding: 6px 10px;
   }
+  #error-msg[hidden] { display: none; }
+  #error-msg button {
+    background: none; border: 0; color: var(--text-dim); cursor: pointer;
+    min-width: 32px; min-height: 32px; border-radius: var(--radius);
+  }
+  #error-msg button:hover { color: var(--text); }
 
-  /* ── Voice modal ── */
-  .voice-modal {
+  /* ── Sheets (native <dialog>: focus trap, Esc to close, focus returns) ── */
+  dialog.voice-modal {
     position: fixed;
     inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    color: var(--text);
     background: rgba(10,9,7,.75);
     backdrop-filter: blur(4px);
-    z-index: 200;
+    -webkit-backdrop-filter: blur(4px);
+    padding: 0 0 env(safe-area-inset-bottom, 0);
+  }
+  dialog.voice-modal[open] {
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    padding: 0 0 env(safe-area-inset-bottom, 0);
   }
-  .voice-modal.hidden { display: none; }
+  dialog.voice-modal::backdrop { background: transparent; }
+  dialog.voice-modal.centered[open] { align-items: center; padding: 16px; }
+  dialog.voice-modal.centered .voice-modal-inner {
+    border-radius: 14px; border-bottom: 1px solid var(--border); max-width: 440px; max-height: none;
+  }
 
   .voice-modal-inner {
     background: var(--surface2);
@@ -541,7 +616,7 @@
   }
 
   .voice-modal-title {
-    font-size: 1rem;
+    font-size: 1.1rem;
     font-weight: 400;
     letter-spacing: .06em;
     color: var(--text);
@@ -551,8 +626,11 @@
     background: none;
     border: none;
     color: var(--text-dim);
-    font-size: .9rem;
+    font-size: 1rem;
     cursor: pointer;
+    min-width: 44px;
+    min-height: 44px;
+    margin: -8px -10px -8px 0;
     padding: 4px 8px;
     border-radius: var(--radius);
     transition: color .15s;
@@ -561,7 +639,7 @@
 
   .voice-modal-hint {
     font-family: 'DM Mono', monospace;
-    font-size: .62rem;
+    font-size: .68rem;
     color: var(--text-dim);
     padding: 8px 20px;
     flex-shrink: 0;
@@ -583,13 +661,13 @@
   }
   .settings-note {
     font-family: 'DM Mono', monospace;
-    font-size: .62rem;
+    font-size: .68rem;
     color: var(--text-dim);
     padding: 12px 8px 4px;
   }
   .settings-field-label {
     font-family: 'DM Mono', monospace;
-    font-size: .65rem;
+    font-size: .68rem;
     color: var(--text-dim);
     letter-spacing: .06em;
   }
@@ -599,11 +677,12 @@
     align-items: center;
     justify-content: space-between;
     font-family: 'DM Mono', monospace;
-    font-size: .6rem;
+    font-size: .68rem;
     letter-spacing: .12em;
     text-transform: uppercase;
-    color: var(--amber-dim);
-    padding: 16px 8px 12px;
+    color: var(--amber-text);
+    min-height: 48px;
+    padding: 14px 8px 10px;
     cursor: pointer;
     list-style: none;
     -webkit-tap-highlight-color: transparent;
@@ -611,15 +690,16 @@
   .settings-section summary::-webkit-details-marker { display: none; }
   .settings-section summary:hover { color: var(--amber); }
   .section-toggle {
+    flex-shrink: 0;
     font-size: 1rem;
     line-height: 1;
     letter-spacing: 0;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid var(--border);
+    border: 1px solid var(--control);
     border-radius: 50%;
   }
   .section-right { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
@@ -633,19 +713,48 @@
     max-width: 150px;
   }
   .section-current:not(:empty)::before { content: '● '; font-size: .5rem; vertical-align: middle; }
-  .section-toggle { flex-shrink: 0; }
   .section-toggle::before { content: '+'; }
   .settings-section[open] .section-toggle::before { content: '−'; }
   .settings-section[open] > summary { padding-bottom: 6px; }
   .settings-section > :not(summary):last-child { padding-bottom: 12px; }
   #azure-key-section .voice-modal-hint { padding: 0 8px 4px; }
-  #azure-key-section .pronun-add-row { padding: 8px 8px 12px; }
+  #azure-key-section .pronun-add-row,
+  #pronun-section .pronun-add-row { padding: 8px 8px 12px; border-bottom: 0; }
+  .key-form { flex-direction: column; align-items: stretch; gap: 10px; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .diag-actions { padding: 4px 16px 10px; }
+  .section-hint { font-family: 'DM Mono', monospace; font-size: .68rem; color: var(--text-dim); padding: 0 8px 8px; }
+
+  /* Display section: text size stepper */
+  .stepper { display: flex; align-items: center; gap: 12px; padding: 4px 8px 8px; }
+  .stepper button {
+    min-width: 48px; min-height: 44px;
+    background: var(--surface); border: 1px solid var(--control); border-radius: var(--radius);
+    color: var(--text); font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.1rem; cursor: pointer;
+  }
+  .stepper button:hover:not(:disabled) { border-color: var(--amber); color: var(--amber); }
+  .stepper button:disabled { opacity: .35; cursor: default; }
+  .stepper output { font-family: 'DM Mono', monospace; font-size: .75rem; color: var(--text-mid); min-width: 48px; text-align: center; }
+  .about-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 8px 8px; }
+  #app-version { font-family: 'DM Mono', monospace; font-size: .72rem; color: var(--text-dim); }
+
+  /* Book dialog */
+  .book-name { font-size: 1.15rem; color: var(--text); padding: 14px 20px 4px; overflow-wrap: anywhere; }
+  .book-actions { display: flex; flex-direction: column; gap: 10px; padding: 14px 20px 20px; }
+  .book-actions button { min-height: 44px; width: 100%; }
+  .btn-danger {
+    padding: 9px 18px; background: transparent; color: var(--danger);
+    border: 1px solid var(--danger); border-radius: var(--radius);
+    font-family: 'DM Mono', monospace; font-size: .75rem; cursor: pointer;
+  }
+  .btn-danger:hover { background: rgba(232,106,92,.1); }
 
   .voice-group-label {
     font-family: 'DM Mono', monospace;
-    font-size: .6rem;
+    font-size: .68rem;
     letter-spacing: .12em;
-    color: var(--amber-dim);
+    color: var(--amber-text);
     padding: 12px 8px 6px;
     text-transform: uppercase;
   }
@@ -654,11 +763,26 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 10px;
+    padding: 4px 10px;
     border-radius: var(--radius);
-    cursor: pointer;
     transition: background .12s;
     border: 1px solid transparent;
+  }
+  /* The voice itself is a button: name, details and badge */
+  .voice-pick {
+    flex: 1;
+    min-width: 0;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
   }
   .voice-row:hover { background: rgba(255,255,255,.04); }
   .voice-row.selected {
@@ -668,11 +792,11 @@
 
   .voice-preview-btn {
     background: none;
-    border: 1px solid var(--border);
+    border: 1px solid var(--control);
     color: var(--text-dim);
     border-radius: 50%;
-    width: 28px;
-    height: 28px;
+    width: 36px;
+    height: 36px;
     flex-shrink: 0;
     cursor: pointer;
     font-size: .7rem;
@@ -685,6 +809,7 @@
   .voice-preview-btn.previewing { color: var(--amber); border-color: var(--amber); }
 
   .voice-info { flex: 1; min-width: 0; }
+  .voice-info > span { display: block; }
   .voice-name {
     font-size: .88rem;
     color: var(--text);
@@ -694,14 +819,14 @@
   }
   .voice-meta {
     font-family: 'DM Mono', monospace;
-    font-size: .6rem;
+    font-size: .68rem;
     color: var(--text-dim);
     margin-top: 2px;
   }
 
   .voice-badge {
     font-family: 'DM Mono', monospace;
-    font-size: .55rem;
+    font-size: .62rem;
     padding: 2px 6px;
     border-radius: 3px;
     flex-shrink: 0;
@@ -711,7 +836,7 @@
   .badge-standard { background: rgba(255,255,255,.06); color: var(--text-dim); }
 
   /* ── Pronunciation dictionary ── */
-  .pronun-inner { max-height: 80vh; }
+  .pronun-inner { max-height: 85vh; max-height: 85dvh; }
 
   .pronun-add-row {
     display: flex;
@@ -724,8 +849,9 @@
 
   .pronun-input {
     flex: 1;
+    min-height: 40px;
     background: var(--surface);
-    border: 1px solid var(--border);
+    border: 1px solid var(--control);
     color: var(--text);
     font-family: 'DM Mono', monospace;
     font-size: .75rem;
@@ -733,7 +859,6 @@
     border-radius: var(--radius);
     min-width: 0;
   }
-  .pronun-input:focus { outline: 1px solid var(--amber); }
   .pronun-input::placeholder { color: var(--text-dim); }
 
   .pronun-arrow {
@@ -743,6 +868,7 @@
   }
 
   .pronun-add-btn {
+    min-height: 40px;
     background: var(--amber);
     color: var(--bg);
     border: none;
@@ -756,11 +882,7 @@
   }
   .pronun-add-btn:hover { background: #e6a830; }
 
-  #pronun-list {
-    overflow-y: auto;
-    flex: 1;
-    padding: 8px 12px 16px;
-  }
+  #pronun-list { list-style: none; padding: 0 0 8px; }
 
   .pronun-row {
     display: flex;
@@ -801,7 +923,9 @@
     border: none;
     color: var(--text-dim);
     cursor: pointer;
-    font-size: .75rem;
+    font-size: .8rem;
+    min-width: 40px;
+    min-height: 40px;
     padding: 4px 6px;
     border-radius: var(--radius);
     flex-shrink: 0;
@@ -818,8 +942,13 @@
   }
 
   /* ── Resume prompt ── */
+  #resume-prompt {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px;
+    background: var(--bg); border-radius: var(--radius); z-index: 10; cursor: default;
+  }
   .resume-icon { font-size: 2.5rem; opacity: .6; }
-  .resume-title {
+  #resume-prompt .resume-title {
     font-size: 1.3rem;
     font-weight: 300;
     color: var(--text);
@@ -837,6 +966,7 @@
   }
   .resume-btns { display: flex; gap: 10px; margin-top: 6px; }
   .resume-yes {
+    min-height: 44px;
     padding: 9px 24px;
     background: var(--amber);
     color: var(--bg);
@@ -849,10 +979,11 @@
   }
   .resume-yes:hover { background: #e6a830; }
   .resume-no {
+    min-height: 44px;
     padding: 9px 18px;
     background: transparent;
     color: var(--text-dim);
-    border: 1px solid var(--border);
+    border: 1px solid var(--control);
     border-radius: var(--radius);
     font-family: 'DM Mono', monospace;
     font-size: .75rem;
@@ -864,7 +995,7 @@
   /* ── Azure indicator ── */
   .azure-badge {
     font-family: 'DM Mono', monospace;
-    font-size: .55rem;
+    font-size: .62rem;
     padding: 2px 6px;
     border-radius: 3px;
     background: rgba(82,130,255,.15);
@@ -877,8 +1008,37 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border) transparent;
+  }
+
+  /* One-time browser tip */
+  #chrome-tip {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: rgba(212,149,42,.1); border: 1px solid var(--amber-dim);
+    border-radius: var(--radius); padding: 10px 14px;
+    font-family: 'DM Mono', monospace; font-size: .68rem; color: var(--text-mid); line-height: 1.5;
+  }
+  #chrome-tip button {
+    background: none; border: none; color: var(--text-dim); cursor: pointer;
+    font-size: .85rem; flex-shrink: 0; min-width: 40px; min-height: 40px;
+  }
+
+  /* ── Phones ── */
+  @media (max-width: 600px) {
+    #app { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+    header { flex-wrap: wrap; padding-bottom: 10px; }
+    .book-btn { flex: 1 1 100%; max-width: none; margin: 0 -10px; }
+    #chapter-nav { gap: 8px; }
+    #chapter-nav label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    #chapter-select { min-height: 44px; font-size: .78rem; }
+    .nav-btn { min-height: 44px; }
+    #text-display { padding: 24px 4px 16px; }
+    .controls-row { gap: 12px; justify-content: space-evenly; }
+  }
+
+  /* ── Reduced motion ── */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
+    .spinner { animation-duration: 2.5s; }
   }
 </style>
 </head>
@@ -886,152 +1046,169 @@
 
 <div id="app">
   <header>
-    <div class="brand">
-      <div class="wordmark">Le<span>c</span>tio</div>
-      <div id="app-version" title="App version"></div>
-    </div>
-    <div id="file-meta">Drop a PDF or EPUB to begin</div>
+    <h1 class="wordmark">Le<span>c</span>tio</h1>
+    <button type="button" class="book-btn" id="book-btn" aria-haspopup="dialog" hidden>
+      <span class="sr-only">Book: </span><span id="file-meta"></span><span class="chev" aria-hidden="true">▾</span>
+    </button>
   </header>
 
+  <main id="main">
   <!-- Drop Zone -->
   <div id="drop-zone">
-    <div class="icon">📖</div>
-    <h2>Drop your book here</h2>
+    <div class="icon" aria-hidden="true">📖</div>
+    <h2><span class="drag-copy">Drop your book here</span><span class="touch-copy">Open a book</span></h2>
     <p>PDF &nbsp;·&nbsp; EPUB &nbsp;·&nbsp; DOCX</p>
-    <button class="btn-upload" onclick="document.getElementById('file-input').click()">Choose File</button>
-    <input type="file" id="file-input" accept=".pdf,.epub,.docx">
+    <button type="button" class="btn-upload" id="choose-file-btn">Choose File</button>
+    <input type="file" id="file-input" accept=".pdf,.epub,.docx" tabindex="-1" aria-hidden="true">
   </div>
 
   <!-- Reader View -->
   <div id="reader-view">
 
     <div id="chapter-nav">
-      <label>SECTION</label>
+      <label for="chapter-select">SECTION</label>
       <select id="chapter-select"></select>
-      <button class="nav-btn" id="prev-ch" title="Previous">&#8592;</button>
-      <button class="nav-btn" id="next-ch" title="Next">&#8594;</button>
+      <button type="button" class="nav-btn" id="prev-ch" aria-label="Previous section" title="Previous section"><span aria-hidden="true">&#8592;</span></button>
+      <button type="button" class="nav-btn" id="next-ch" aria-label="Next section" title="Next section"><span aria-hidden="true">&#8594;</span></button>
     </div>
 
-    <div id="text-display">
+    <section id="text-display" tabindex="0" aria-label="Book text">
       <div id="teleprompter-band"></div>
       <div id="text-content"></div>
-    </div>
+    </section>
 
-    <div id="progress-track"><div id="progress-fill"></div></div>
+    <div id="progress-track" role="slider" tabindex="0" aria-label="Position in section"
+         aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0%"><div id="progress-fill"></div></div>
 
     <div id="player">
-      <div id="error-msg"></div>
+      <div id="error-msg" role="alert" hidden><span id="error-text"></span><button type="button" id="error-close" aria-label="Dismiss message">✕</button></div>
       <div class="controls-row">
-        <button class="ctrl-btn" id="restart-btn" title="Restart section">&#8635;</button>
-        <button class="ctrl-btn" id="back-btn" title="Back 10s">&#171;</button>
-        <button id="play-btn" title="Play / Pause">&#9654;</button>
-        <button class="ctrl-btn" id="fwd-btn" title="Forward 10s">&#187;</button>
-        <button class="ctrl-btn" id="close-btn" title="Open new file">&#8635; File</button>
-        <button class="ctrl-btn" id="pronun-btn" title="Pronunciation dictionary">Aa</button>
-        <button class="ctrl-btn" id="azure-btn" title="Voice &amp; settings">⚙</button>
+        <button type="button" class="ctrl-btn" id="restart-btn" aria-label="Restart section" title="Restart section"><span aria-hidden="true">&#8635;</span></button>
+        <button type="button" class="ctrl-btn" id="back-btn" aria-label="Previous sentence" title="Previous sentence"><span aria-hidden="true">&#171;</span></button>
+        <button type="button" id="play-btn" aria-label="Play" title="Play"><span aria-hidden="true">&#9654;</span></button>
+        <button type="button" class="ctrl-btn" id="fwd-btn" aria-label="Next sentence" title="Next sentence"><span aria-hidden="true">&#187;</span></button>
       </div>
 
-      <div class="settings-row">
-        <div class="setting">
-          <label>SPEED</label>
-          <input type="range" id="rate-slider" min="0.5" max="2" step="0.1" value="1">
-          <span class="setting-val" id="rate-val">1.0×</span>
-        </div>
-        <div class="setting" style="display:none">
-          <label>PITCH</label>
-          <input type="range" id="pitch-slider" min="0.5" max="1.8" step="0.1" value="1">
-          <span class="setting-val" id="pitch-val">1.0</span>
-        </div>
+      <div class="player-bar">
+        <button type="button" class="chip-btn" id="speed-btn" aria-expanded="false" aria-controls="speed-panel"><span class="sr-only">Speed </span><span id="speed-chip-val">1.0×</span></button>
+        <div id="status-bar" role="status">ready</div>
+        <button type="button" class="chip-btn" id="settings-btn" aria-haspopup="dialog"><span class="gear" aria-hidden="true">⚙</span>Settings</button>
       </div>
 
-      <div id="status-bar">ready</div>
+      <div class="speed-panel" id="speed-panel" hidden>
+        <label for="rate-slider">SPEED</label>
+        <input type="range" id="rate-slider" min="0.5" max="2" step="0.1" value="1" aria-valuetext="1.0 times">
+        <output class="setting-val" id="rate-val" for="rate-slider">1.0×</output>
+      </div>
     </div>
   </div>
+  </main>
 </div>
 
-<!-- Voice & Settings Modal -->
-<div id="azure-modal" class="voice-modal hidden">
+<!-- Settings sheet -->
+<dialog id="azure-modal" class="voice-modal" aria-labelledby="settings-title">
   <div class="voice-modal-inner pronun-inner">
     <div class="voice-modal-header">
-      <span class="voice-modal-title">Voice</span>
-      <button class="voice-modal-close" id="azure-modal-close">✕</button>
+      <h2 class="voice-modal-title" id="settings-title">Settings</h2>
+      <button type="button" class="voice-modal-close" id="azure-modal-close" aria-label="Close settings">✕</button>
     </div>
-    <div class="voice-modal-hint">Tap ▶ to preview · tap a voice to use it</div>
-    <div id="azure-status-msg" class="settings-status" style="display:none;"></div>
+    <div id="azure-status-msg" class="settings-status" role="status" hidden></div>
     <div class="settings-scroll">
+      <details id="azure-voice-section" class="settings-section">
+        <summary><span>Azure voices</span><span class="section-right"><span class="section-current" id="azure-current"></span><span class="section-toggle" aria-hidden="true"></span></span></summary>
+        <div class="section-hint">Tap ▶ to preview · tap a voice to use it</div>
+        <div id="azure-voice-list"></div>
+      </details>
+      <div id="azure-voice-missing" class="settings-note" hidden>Add an Azure key below for natural-sounding voices.</div>
+      <details id="device-voice-section" class="settings-section">
+        <summary><span>This device's voices</span><span class="section-right"><span class="section-current" id="device-current"></span><span class="section-toggle" aria-hidden="true"></span></span></summary>
+        <div class="section-hint">Tap ▶ to preview · tap a voice to use it</div>
+        <div id="voice-list"></div>
+      </details>
+      <details id="pronun-section" class="settings-section">
+        <summary><span>Pronunciation</span><span class="section-toggle" aria-hidden="true"></span></summary>
+        <div class="section-hint">Words are replaced phonetically before they're read aloud. Not case-sensitive.</div>
+        <div class="pronun-add-row">
+          <input class="pronun-input" id="pronun-word" type="text" placeholder="Word or phrase" aria-label="Word or phrase" spellcheck="false">
+          <span class="pronun-arrow" aria-hidden="true">→</span>
+          <input class="pronun-input" id="pronun-phonetic" type="text" placeholder="Say it as…" aria-label="Say it as" spellcheck="false">
+          <button type="button" class="pronun-add-btn" id="pronun-add-btn">Add</button>
+        </div>
+        <ul id="pronun-list"></ul>
+        <div class="pronun-empty" id="pronun-empty">No substitutions yet. Add words above.</div>
+      </details>
+      <details id="display-section" class="settings-section">
+        <summary><span>Display</span><span class="section-toggle" aria-hidden="true"></span></summary>
+        <div class="stepper" role="group" aria-labelledby="text-size-label">
+          <span class="settings-field-label" id="text-size-label">TEXT SIZE</span>
+          <button type="button" id="text-smaller" aria-label="Smaller text">A−</button>
+          <output id="text-size-val" aria-live="polite">100%</output>
+          <button type="button" id="text-larger" aria-label="Larger text">A+</button>
+        </div>
+      </details>
       <details id="azure-key-section" class="settings-section">
         <summary><span>Azure key &amp; region</span><span class="section-toggle" aria-hidden="true"></span></summary>
         <div class="voice-modal-hint" id="azure-hint">Your key is stored locally and never sent anywhere except Microsoft.</div>
-        <div class="pronun-add-row" style="flex-direction:column; align-items:stretch; gap:10px;">
-          <div style="display:flex; flex-direction:column; gap:6px;">
-            <label class="settings-field-label">API KEY</label>
+        <div class="pronun-add-row key-form">
+          <div class="field">
+            <label class="settings-field-label" for="azure-key-input">API KEY</label>
             <input class="pronun-input" id="azure-key-input" type="password" placeholder="Paste your Azure Speech key" spellcheck="false" autocomplete="off">
           </div>
-          <div style="display:flex; flex-direction:column; gap:6px;">
-            <label class="settings-field-label">REGION</label>
+          <div class="field">
+            <label class="settings-field-label" for="azure-region-input">REGION</label>
             <input class="pronun-input" id="azure-region-input" type="text" placeholder="e.g. eastus" spellcheck="false" autocomplete="off" value="eastus">
           </div>
-          <div style="display:flex; gap:8px; margin-top:4px;">
-            <button class="pronun-add-btn" id="azure-save-btn">Save &amp; Enable</button>
-            <button class="resume-no" id="azure-clear-btn">Clear Key</button>
+          <div class="btn-row">
+            <button type="button" class="pronun-add-btn" id="azure-save-btn">Save &amp; Enable</button>
+            <button type="button" class="resume-no" id="azure-clear-btn">Clear Key</button>
           </div>
         </div>
       </details>
-      <details id="azure-voice-section" class="settings-section">
-        <summary><span>Azure voices</span><span class="section-right"><span class="section-current" id="azure-current"></span><span class="section-toggle" aria-hidden="true"></span></span></summary>
-        <div id="azure-voice-list"></div>
-      </details>
-      <div id="azure-voice-missing" class="settings-note" style="display:none;">Add an Azure key above for natural-sounding voices.</div>
-      <details id="device-voice-section" class="settings-section">
-        <summary><span>This device's voices</span><span class="section-right"><span class="section-current" id="device-current"></span><span class="section-toggle" aria-hidden="true"></span></span></summary>
-        <div id="voice-list"></div>
+      <details id="about-section" class="settings-section">
+        <summary><span>About</span><span class="section-toggle" aria-hidden="true"></span></summary>
+        <div class="about-row">
+          <span id="app-version"></span>
+          <button type="button" class="resume-no" id="diag-open-btn">Diagnostics</button>
+        </div>
       </details>
     </div>
   </div>
-</div>
+</dialog>
 
-<!-- Pronunciation Dictionary Modal -->
-<!-- Diagnostics (tap the version label) -->
-<div id="diag-modal" class="voice-modal hidden">
+<!-- Book: open another / close -->
+<dialog id="book-modal" class="voice-modal centered" aria-labelledby="book-modal-title">
+  <div class="voice-modal-inner">
+    <div class="voice-modal-header">
+      <h2 class="voice-modal-title" id="book-modal-title">This book</h2>
+      <button type="button" class="voice-modal-close" id="book-modal-close" aria-label="Close">✕</button>
+    </div>
+    <p class="book-name" id="book-modal-name"></p>
+    <div class="book-actions">
+      <button type="button" class="resume-yes" id="book-keep-btn" autofocus>Keep reading</button>
+      <button type="button" class="resume-no" id="book-open-btn">Open another book…</button>
+      <button type="button" class="btn-danger" id="close-btn">Close book and forget my place</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Diagnostics (Settings → About) -->
+<dialog id="diag-modal" class="voice-modal" aria-labelledby="diag-title">
   <div class="voice-modal-inner pronun-inner">
     <div class="voice-modal-header">
-      <span class="voice-modal-title">Diagnostics</span>
-      <button class="voice-modal-close" id="diag-close">✕</button>
+      <h2 class="voice-modal-title" id="diag-title">Diagnostics</h2>
+      <button type="button" class="voice-modal-close" id="diag-close" aria-label="Close diagnostics">✕</button>
     </div>
     <div class="voice-modal-hint">Press play in the app, then come back here and screenshot or copy this.</div>
-    <div style="display:flex; gap:8px; padding: 4px 16px 10px;">
-      <button class="pronun-add-btn" id="diag-test">Test device voice</button>
-      <button class="resume-no" id="diag-copy">Copy log</button>
-      <button class="resume-no" id="diag-clear">Clear</button>
+    <div class="btn-row diag-actions">
+      <button type="button" class="pronun-add-btn" id="diag-test">Test device voice</button>
+      <button type="button" class="resume-no" id="diag-copy">Copy log</button>
+      <button type="button" class="resume-no" id="diag-clear">Clear</button>
     </div>
-    <pre id="diag-log"></pre>
+    <pre id="diag-log" tabindex="0" aria-label="Diagnostics log"></pre>
   </div>
-</div>
+</dialog>
 
-<div id="pronun-modal" class="voice-modal hidden">
-  <div class="voice-modal-inner pronun-inner">
-    <div class="voice-modal-header">
-      <span class="voice-modal-title">Pronunciation Dictionary</span>
-      <button class="voice-modal-close" id="pronun-modal-close">✕</button>
-    </div>
-    <div class="voice-modal-hint">Words are replaced phonetically before TTS reads them. Case-insensitive.</div>
-
-    <div class="pronun-add-row">
-      <input class="pronun-input" id="pronun-word" placeholder="Word or phrase" spellcheck="false">
-      <span class="pronun-arrow">→</span>
-      <input class="pronun-input" id="pronun-phonetic" placeholder="Say it as…" spellcheck="false">
-      <button class="pronun-add-btn" id="pronun-add-btn">Add</button>
-    </div>
-
-    <div id="pronun-list"></div>
-    <div class="pronun-empty" id="pronun-empty">No substitutions yet. Add words above.</div>
-  </div>
-</div>
-
-<!-- Voice Picker Modal -->
-
-
-<div id="loading"><div class="spinner"></div><p id="loading-msg">Parsing file…</p><div id="loading-progress-track"><div id="loading-progress-fill"></div></div></div>
+<div id="loading" role="status" aria-live="polite"><div class="spinner" aria-hidden="true"></div><p id="loading-msg">Parsing file…</p><div id="loading-progress-track" aria-hidden="true"><div id="loading-progress-fill"></div></div></div>
 
 <script>
 // ─── State ───────────────────────────────────────────────────────────────────
@@ -1057,7 +1234,7 @@ function slog(msg) {
   speechLog.push(`${t}s  ${msg}`);
   if (speechLog.length > 150) speechLog.shift();
   const el = document.getElementById('diag-log');
-  if (el && !document.getElementById('diag-modal').classList.contains('hidden')) renderDiag();
+  if (el && document.getElementById('diag-modal').open) renderDiag();
 }
 // Log every change to "is playing", and what changed it
 (() => {
@@ -1076,7 +1253,7 @@ const $ = id => document.getElementById(id);
 // ─── App version ─────────────────────────────────────────────────────────────
 // Bump this (and CACHE in sw.js) with every release so you can see which
 // version the phone is actually running.
-const APP_VERSION = 'v32 · Oct 31';
+const APP_VERSION = 'v33 · Dec 7';
 $('app-version').textContent = APP_VERSION;
 
 const dropZone      = $('drop-zone');
@@ -1090,11 +1267,8 @@ const restartBtn    = $('restart-btn');
 const backBtn       = $('back-btn');
 const fwdBtn        = $('fwd-btn');
 const closeBtn      = $('close-btn');
-const voiceSelect   = $('voice-select');
 const rateSlider    = $('rate-slider');
-const pitchSlider   = $('pitch-slider');
 const rateVal       = $('rate-val');
-const pitchVal      = $('pitch-val');
 const progressFill  = $('progress-fill');
 const statusBar     = $('status-bar');
 const fileMeta      = $('file-meta');
@@ -1102,6 +1276,45 @@ const loadingEl     = $('loading');
 const loadingMsg    = $('loading-msg');
 const errorMsg      = $('error-msg');
 const textDisplay   = $('text-display');
+const progressTrack = $('progress-track');
+const bookBtn       = $('book-btn');
+
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// One place to switch the play button, so its icon, spoken name and the
+// lock-screen controls always agree
+function setPlayButton(playing) {
+  playBtn.innerHTML = playing ? '<span aria-hidden="true">&#9646;&#9646;</span>' : '<span aria-hidden="true">&#9654;</span>';
+  playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  playBtn.title = playing ? 'Pause' : 'Play';
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+}
+
+// One place to move the progress bar, so the slider's value stays in step for screen readers
+function setProgress(width) {
+  const pct = Math.max(0, Math.min(100, parseFloat(width) || 0));
+  progressFill.style.width = pct + '%';
+  const r = Math.round(pct);
+  progressTrack.setAttribute('aria-valuenow', r);
+  const total = state.chapters.length;
+  progressTrack.setAttribute('aria-valuetext', total
+    ? `${r}% of section ${state.currentChapter + 1} of ${total}`
+    : `${r}%`);
+}
+
+// Native <dialog> gives a focus trap, Esc to close and focus returned on close
+function openDialog(id) {
+  const d = $(id);
+  if (!d.open) d.showModal();
+}
+function closeDialog(id) {
+  const d = $(id);
+  if (d.open) d.close();
+}
+// Tap the dimmed area around a sheet to close it
+document.querySelectorAll('dialog.voice-modal').forEach(d => {
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });
+});
 
 // ─── PDF.js config ─────────────────────────────────────────────────────────
 pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -1165,20 +1378,13 @@ function showChromeTip() {
   localStorage.setItem('lectio_chrome_tip', '1');
   const tip = document.createElement('div');
   tip.id = 'chrome-tip';
+  tip.setAttribute('role', 'note');
   tip.innerHTML = `
-    <span>💡 Chrome uses its own robotic voices on Mac. For much better audio, open this file in <strong>Safari</strong> — it uses your downloaded macOS voices.</span>
-    <button onclick="this.parentElement.remove()">✕</button>
+    <span>💡 Chrome's built-in voices on Mac sound robotic. Pick an Azure voice in Settings, or open Lectio in Safari to use your downloaded macOS voices.</span>
+    <button type="button" aria-label="Dismiss tip">✕</button>
   `;
-  tip.style.cssText = `
-    display:flex; align-items:center; justify-content:space-between; gap:12px;
-    background:rgba(212,149,42,.1); border:1px solid var(--amber-dim);
-    border-radius:var(--radius); padding:10px 14px; margin:10px 0 0;
-    font-family:'DM Mono',monospace; font-size:.67rem; color:var(--text-mid); line-height:1.5;
-  `;
-  tip.querySelector('button').style.cssText = `
-    background:none; border:none; color:var(--text-dim); cursor:pointer; font-size:.8rem; flex-shrink:0;
-  `;
-  $('player').insertBefore(tip, $('status-bar'));
+  tip.querySelector('button').addEventListener('click', () => tip.remove());
+  $('player').appendChild(tip);
 }
 
 
@@ -1213,27 +1419,28 @@ function renderVoiceList() {
 }
 
 function makeVoiceRow(voice) {
+  const selected = !useAzure() && voice.voiceURI === selectedVoiceURI;
   const row = document.createElement('div');
-  row.className = 'voice-row' + (!useAzure() && voice.voiceURI === selectedVoiceURI ? ' selected' : '');
+  row.className = 'voice-row' + (selected ? ' selected' : '');
   row.dataset.uri = voice.voiceURI;
 
   const tier = scoreVoice(voice);
   const badgeText  = tier === 3 ? 'PREMIUM' : tier === 2 ? 'ENHANCED' : tier === 1 ? 'LOCAL' : 'NETWORK';
   const badgeClass = tier >= 2 ? 'badge-premium' : 'badge-standard';
+  const name = escHtml(shortName(voice.name));
 
   row.innerHTML = `
-    <button class="voice-preview-btn" data-uri="${voice.voiceURI}" title="Preview">▶</button>
-    <div class="voice-info">
-      <div class="voice-name">${shortName(voice.name)}</div>
-      <div class="voice-meta">${voice.name} · ${voice.lang}</div>
-    </div>
-    <span class="voice-badge ${badgeClass}">${badgeText}</span>
+    <button type="button" class="voice-preview-btn" aria-label="Preview ${name}" title="Preview">▶</button>
+    <button type="button" class="voice-pick" aria-pressed="${selected}">
+      <span class="voice-info">
+        <span class="voice-name">${name}</span>
+        <span class="voice-meta">${escHtml(voice.name)} · ${escHtml(voice.lang)}</span>
+      </span>
+      <span class="voice-badge ${badgeClass}">${badgeText}</span>
+    </button>
   `;
 
-  row.addEventListener('click', (e) => {
-    if (e.target.closest('.voice-preview-btn')) return;
-    selectVoice(voice.voiceURI);
-  });
+  row.querySelector('.voice-pick').addEventListener('click', () => selectVoice(voice.voiceURI));
 
   row.querySelector('.voice-preview-btn').addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1275,7 +1482,7 @@ function previewVoice(voice, btn) {
   const utt = new SpeechSynthesisUtterance('The quick brown fox jumps over the lazy dog.');
   utt.voice = voice;
   utt.rate = parseFloat(rateSlider.value);
-  utt.pitch = parseFloat(pitchSlider.value);
+  utt.pitch = 1;
   utt.onend = utt.onerror = () => {
     previewingURI = null;
     btn.textContent = '▶';
@@ -1309,8 +1516,10 @@ dropZone.addEventListener('drop', e => {
   handleFile(e.dataTransfer.files[0]);
 });
 dropZone.addEventListener('click', e => {
-  if (e.target.tagName !== 'BUTTON') $('file-input').click();
+  if (e.target.closest('button, #resume-prompt')) return;
+  $('file-input').click();
 });
+$('choose-file-btn').addEventListener('click', () => $('file-input').click());
 
 
 function populateChapters() {
@@ -1336,10 +1545,11 @@ function loadChapter(index) {
   state.wordIndex = 0;
 
   renderText();
-  progressFill.style.width = '0%';
+  setProgress('0%');
   setStatus('ready');
-  playBtn.innerHTML = '&#9654;';
+  setPlayButton(false);
   state.isPlaying = false;
+  updateMediaMetadata();
 }
 
 // Tokenize text into words (preserving punctuation) for highlight
@@ -1347,8 +1557,13 @@ function tokenizeWords(text) {
   return text.match(/\S+|\s+/g) || [];
 }
 
+// The text only needs rebuilding when the section changes. Playback calls this
+// on every word, so skipping the rebuild saves a full re-render per word.
+let renderedWords = null;
 function renderText(highlightIdx = -1) {
   const words = state.words;
+  if (words === renderedWords && textContent.childNodes.length) return;
+  renderedWords = words;
   let html = '';
   let wordCount = 0;
   for (let i = 0; i < words.length; i++) {
@@ -1363,7 +1578,8 @@ function renderText(highlightIdx = -1) {
 }
 
 function escHtml(str) {
-  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+                    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 // ─── Azure TTS ────────────────────────────────────────────────────────────────
@@ -1678,8 +1894,9 @@ async function startAzureSpeech(fromWordIndex = 0) {
   }
 
   state.isPlaying = true;
-  playBtn.innerHTML = '&#9646;&#9646;';
+  setPlayButton(true);
   setStatus('playing — ' + state.chapters[state.currentChapter].title);
+  updateMediaMetadata();
   acquireWakeLock();
   showTeleprompterBand();
 
@@ -1735,7 +1952,7 @@ function playNextAzureChunk() {
             renderText(idx);
             scrollToHighlight();
             const progress = ((idx + 1) / wordsOnly.length) * 100;
-            progressFill.style.width = Math.min(progress, 100) + '%';
+            setProgress(Math.min(progress, 100) + '%');
           }
         }
         requestAnimationFrame(tick);
@@ -1756,7 +1973,7 @@ function playNextAzureChunk() {
         // Chapter done — auto-advance
         releaseWakeLock();
         renderText(-1);
-        progressFill.style.width = '100%';
+        setProgress('100%');
         const next = state.currentChapter + 1;
         if (next < state.chapters.length) {
           setTimeout(() => {
@@ -1768,14 +1985,14 @@ function playNextAzureChunk() {
             state.words     = tokenizeWords(state.chapters[next].text);
             state.wordIndex = 0;
             renderText();
-            progressFill.style.width = '0%';
+            setProgress('0%');
             savePositionNow();
             azureChunkIdx = 0;
             startAzureSpeech(0);
           }, 600);
         } else {
           state.isPlaying = false;
-          playBtn.innerHTML = '&#9654;';
+          setPlayButton(false);
           setStatus('done');
         }
       }
@@ -1788,7 +2005,7 @@ function playNextAzureChunk() {
       azureAudio = null;
       setStatus('audio error — try again');
       state.isPlaying = false;
-      playBtn.innerHTML = '&#9654;';
+      setPlayButton(false);
       releaseWakeLock();
     });
 
@@ -1796,7 +2013,7 @@ function playNextAzureChunk() {
       if (stale() || err.name === 'AbortError') return;
       setStatus('⚠ playback error: ' + err.message);
       state.isPlaying = false;
-      playBtn.innerHTML = '&#9654;';
+      setPlayButton(false);
     });
 
   }).catch(err => {
@@ -1805,7 +2022,7 @@ function playNextAzureChunk() {
       ? '⚠ HD voice unavailable in this Azure region — pick another voice'
       : '⚠ ' + err.message);
     state.isPlaying = false;
-    playBtn.innerHTML = '&#9654;';
+    setPlayButton(false);
     releaseWakeLock();
   });
 }
@@ -1815,18 +2032,21 @@ function renderAzureVoiceList() {
   const list = $('azure-voice-list');
   list.innerHTML = '';
   AZURE_VOICES.forEach(v => {
+    const selected = useAzure() && v.id === azureVoice;
     const row = document.createElement('div');
-    row.className = 'voice-row' + (useAzure() && v.id === azureVoice ? ' selected' : '');
+    row.className = 'voice-row' + (selected ? ' selected' : '');
+    const tier = v.tier || 'CLASSIC';
     row.innerHTML = `
-      <button class="voice-preview-btn" title="Preview">▶</button>
-      <div class="voice-info">
-        <div class="voice-name">${v.name}</div>
-        <div class="voice-meta">${v.desc} · ${v.locale}</div>
-      </div>
-      <span class="voice-badge azure-badge">${v.tier || 'CLASSIC'}</span>
+      <button type="button" class="voice-preview-btn" aria-label="Preview ${escHtml(v.name)} ${tier}" title="Preview">▶</button>
+      <button type="button" class="voice-pick" aria-pressed="${selected}">
+        <span class="voice-info">
+          <span class="voice-name">${escHtml(v.name)}</span>
+          <span class="voice-meta">${escHtml(v.desc)} · ${escHtml(v.locale)}</span>
+        </span>
+        <span class="voice-badge azure-badge">${tier}</span>
+      </button>
     `;
-    row.addEventListener('click', e => {
-      if (e.target.closest('.voice-preview-btn')) return;
+    row.querySelector('.voice-pick').addEventListener('click', () => {
       azureVoice = v.id;
       localStorage.setItem('lectio_azure_voice', azureVoice);
       setVoiceEngine('azure');
@@ -1870,17 +2090,16 @@ function openSettings() {
   $('azure-key-input').value    = azureKey ? '••••••••••••••••' : '';
   $('azure-region-input').value = azureRegion;
   applySectionDefaults();
-  $('azure-modal').classList.remove('hidden');
   renderAllVoiceLists();
+  renderPronunList();
+  openDialog('azure-modal');
   document.querySelector('#azure-modal .settings-scroll').scrollTop = 0;
 }
-function closeSettings() {
-  stopPreview();
-  $('azure-modal').classList.add('hidden');
-}
-$('azure-btn').addEventListener('click', openSettings);
+function closeSettings() { closeDialog('azure-modal'); }
+$('settings-btn').addEventListener('click', openSettings);
 $('azure-modal-close').addEventListener('click', closeSettings);
-$('azure-modal').addEventListener('click', e => { if (e.target === $('azure-modal')) closeSettings(); });
+// Esc, the ✕ and tapping outside all end up here
+$('azure-modal').addEventListener('close', () => { stopPreview(); $('azure-status-msg').hidden = true; });
 
 $('azure-save-btn').addEventListener('click', async () => {
   const keyInput = $('azure-key-input').value.trim();
@@ -1930,16 +2149,19 @@ $('azure-clear-btn').addEventListener('click', () => {
   updatePickerLabel();
 });
 
+// Confirmations fade after a few seconds; warnings stay until the sheet closes
+let azureStatusTimer = null;
 function showAzureStatus(msg) {
   const el = $('azure-status-msg');
   el.textContent = msg;
-  el.style.display = 'block';
-  setTimeout(() => el.style.display = 'none', 4000);
+  el.hidden = false;
+  clearTimeout(azureStatusTimer);
+  if (!msg.startsWith('⚠')) azureStatusTimer = setTimeout(() => { el.hidden = true; }, 6000);
 }
 
 // Refresh the voice lists if the panel is open (e.g. after a key change)
 function updatePickerLabel() {
-  if (!$('azure-modal').classList.contains('hidden')) renderAllVoiceLists();
+  if ($('azure-modal').open) renderAllVoiceLists();
 }
 
 // Remember which panel sections are expanded (per device, best effort)
@@ -1964,8 +2186,8 @@ SECTION_IDS.forEach(id => $(id).addEventListener('toggle', () => {
 
 function renderAllVoiceLists() {
   const hasAzure = azureEnabled();
-  $('azure-voice-section').style.display = hasAzure ? '' : 'none';
-  $('azure-voice-missing').style.display = hasAzure ? 'none' : '';
+  $('azure-voice-section').hidden = !hasAzure;
+  $('azure-voice-missing').hidden = hasAzure;
   if (hasAzure) renderAzureVoiceList();
   renderVoiceList();
   // Show the voice in use next to its section heading
@@ -2034,13 +2256,13 @@ function renderPronunList() {
   }
   empty.style.display = 'none';
   pronunDict.forEach((entry, i) => {
-    const row = document.createElement('div');
+    const row = document.createElement('li');
     row.className = 'pronun-row';
     row.innerHTML = `
       <span class="pronun-row-word">${escHtml(entry.word)}</span>
-      <span class="pronun-row-arrow">→</span>
+      <span class="pronun-row-arrow" aria-label="said as">→</span>
       <span class="pronun-row-phonetic">${escHtml(entry.phonetic)}</span>
-      <button class="pronun-del-btn" data-idx="${i}" title="Remove">✕</button>
+      <button type="button" class="pronun-del-btn" data-idx="${i}" aria-label="Remove ${escHtml(entry.word)}" title="Remove">✕</button>
     `;
     row.querySelector('.pronun-del-btn').addEventListener('click', () => {
       pronunDict.splice(i, 1);
@@ -2050,16 +2272,6 @@ function renderPronunList() {
     list.appendChild(row);
   });
 }
-
-$('pronun-btn').addEventListener('click', () => {
-  $('pronun-modal').classList.remove('hidden');
-});
-$('pronun-modal-close').addEventListener('click', () => {
-  $('pronun-modal').classList.add('hidden');
-});
-$('pronun-modal').addEventListener('click', e => {
-  if (e.target === $('pronun-modal')) $('pronun-modal').classList.add('hidden');
-});
 
 $('pronun-add-btn').addEventListener('click', addPronunEntry);
 $('pronun-phonetic').addEventListener('keydown', e => { if (e.key === 'Enter') addPronunEntry(); });
@@ -2217,7 +2429,7 @@ function browserStartSpeech(fromWordIndex = 0, wasSpeaking = true) {
     // Some Android speech engines fail unless the language is set explicitly
     utt.lang = (utt.voice && utt.voice.lang ? utt.voice.lang : 'en-US').replace('_', '-');
     utt.rate  = parseFloat(rateSlider.value);
-    utt.pitch = parseFloat(pitchSlider.value);
+    utt.pitch = 1;
 
     utt.onboundary = (e) => {
       if (done()) return;
@@ -2228,7 +2440,7 @@ function browserStartSpeech(fromWordIndex = 0, wasSpeaking = true) {
           renderText(capturedIdx);
           scrollToHighlight();
           const progress = ((capturedIdx + 1) / wordsOnly.length) * 100;
-          progressFill.style.width = Math.min(progress, 100) + '%';
+          setProgress(Math.min(progress, 100) + '%');
         }, 250);
         state.wordIndex = localWordIdx;
         localWordIdx++;
@@ -2251,7 +2463,7 @@ function browserStartSpeech(fromWordIndex = 0, wasSpeaking = true) {
       } else {
         stopKeepalive();
         releaseWakeLock();
-        progressFill.style.width = '100%';
+        setProgress('100%');
         renderText(-1);
 
         const nextChapter = state.currentChapter + 1;
@@ -2266,7 +2478,7 @@ function browserStartSpeech(fromWordIndex = 0, wasSpeaking = true) {
             state.words     = tokenizeWords(state.chapters[nextChapter].text);
             state.wordIndex = 0;
             renderText();
-            progressFill.style.width = '0%';
+            setProgress('0%');
             setStatus('playing — ' + state.chapters[nextChapter].title);
             savePositionNow();
             startSpeech(0);
@@ -2274,7 +2486,7 @@ function browserStartSpeech(fromWordIndex = 0, wasSpeaking = true) {
         } else {
           // End of book
           state.isPlaying = false;
-          playBtn.innerHTML = '&#9654;';
+          setPlayButton(false);
           setStatus('done');
         }
       }
@@ -2304,9 +2516,9 @@ function browserStartSpeech(fromWordIndex = 0, wasSpeaking = true) {
         'audio-busy':        'another app is using audio',
         'network':           'the voice needs internet',
       }[e.error] || e.error;
-      setStatus(`⚠ Device voice didn't play (${why}) — try another voice in ⚙`);
+      setStatus(`⚠ Device voice didn't play (${why}) — try another voice in Settings`);
       state.isPlaying = false;
-      playBtn.innerHTML = '&#9654;';
+      setPlayButton(false);
     };
 
     state.utterance = utt;
@@ -2326,8 +2538,9 @@ function browserStartSpeech(fromWordIndex = 0, wasSpeaking = true) {
   acquireWakeLock();
   showTeleprompterBand();
   state.isPlaying = true;
-  playBtn.innerHTML = '&#9646;&#9646;';
+  setPlayButton(true);
   setStatus('playing — ' + state.chapters[state.currentChapter].title);
+  updateMediaMetadata();
 }
 
 function stopSpeech() {
@@ -2340,7 +2553,7 @@ function stopSpeech() {
   hideTeleprompterBand();
   state.isPlaying = false;
   state.utterance = null;
-  playBtn.innerHTML = '&#9654;';
+  setPlayButton(false);
 }function getCharOffset(tokens, targetWordIdx) {
   let charOffset = 0;
   let wordCount = 0;
@@ -2367,7 +2580,7 @@ function scrollToHighlight() {
   // Only scroll if word has drifted more than 1 line height from center
   const lineHeight = parseFloat(getComputedStyle(textContent).lineHeight) || 34;
   if (Math.abs(delta) > lineHeight * 0.75) {
-    textDisplay.scrollBy({ top: delta, behavior: 'smooth' });
+    textDisplay.scrollBy({ top: delta, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }
 }
 
@@ -2422,7 +2635,7 @@ playBtn.addEventListener('click', () => {
     else { speechSynthesis.pause(); stopKeepalive(); }
     releaseWakeLock();
     state.isPlaying = false;
-    playBtn.innerHTML = '&#9654;';
+    setPlayButton(false);
     setStatus('paused');
   } else {
     if (useAzure()) {
@@ -2430,7 +2643,7 @@ playBtn.addEventListener('click', () => {
         azureAudio.play();
         acquireWakeLock();
         state.isPlaying = true;
-        playBtn.innerHTML = '&#9646;&#9646;';
+        setPlayButton(true);
         setStatus('playing — ' + state.chapters[state.currentChapter].title);
       } else {
         startSpeech(state.wordIndex);
@@ -2441,7 +2654,7 @@ playBtn.addEventListener('click', () => {
         if (needsKeepalive) startKeepalive();
         acquireWakeLock();
         state.isPlaying = true;
-        playBtn.innerHTML = '&#9646;&#9646;';
+        setPlayButton(true);
         setStatus('playing — ' + state.chapters[state.currentChapter].title);
       } else {
         startSpeech(state.wordIndex);
@@ -2454,32 +2667,72 @@ restartBtn.addEventListener('click', () => {
   state.wordIndex = 0;
   renderText(-1);
   if (state.isPlaying) startSpeech(0);
-  else { stopSpeech(); progressFill.style.width = '0%'; setStatus('ready'); }
+  else { stopSpeech(); setProgress('0%'); setStatus('ready'); }
 });
 
+// Word indexes where a sentence (or heading/paragraph) starts in this section
+function sentenceStarts() {
+  const starts = [0];
+  let w = 0, prevWord = '', sawBreak = false;
+  for (const tok of state.words) {
+    if (!/\S/.test(tok)) { if (tok.includes('\n')) sawBreak = true; continue; }
+    if (w > 0 && (sawBreak || (TERMINAL_RE.test(prevWord) && STARTS_SENTENCE_RE.test(tok)))) starts.push(w);
+    prevWord = tok; sawBreak = false; w++;
+  }
+  return starts;
+}
+
+function jumpTo(idx) {
+  const total = state.words.filter(w => /\S/.test(w)).length;
+  idx = Math.max(0, Math.min(total - 1, idx));
+  state.wordIndex = idx;
+  setProgress((idx / Math.max(1, total)) * 100);
+  if (state.isPlaying) startSpeech(idx);
+  else { renderText(-1); scrollToHighlight(); }
+  savePositionNow();
+}
+
+// Back: to the start of this sentence, or the one before if you're already at the start
 backBtn.addEventListener('click', () => {
-  const newIdx = Math.max(0, state.wordIndex - 30);
-  state.wordIndex = newIdx;
-  if (state.isPlaying) startSpeech(newIdx);
-  else renderText(-1);
+  const starts = sentenceStarts();
+  const target = starts.filter(s => s <= state.wordIndex - 2).pop() ?? 0;
+  jumpTo(target);
 });
 
 fwdBtn.addEventListener('click', () => {
-  const wordsOnly = state.words.filter(w => /\S/.test(w));
-  const newIdx = Math.min(wordsOnly.length - 1, state.wordIndex + 30);
-  state.wordIndex = newIdx;
-  if (state.isPlaying) startSpeech(newIdx);
-  else renderText(-1);
+  const next = sentenceStarts().find(s => s > state.wordIndex);
+  if (next !== undefined) jumpTo(next);
 });
 
-closeBtn.addEventListener('click', () => {
+// ─── Book dialog: open another book, or close this one ──────────────────────
+function goToStartScreen() {
   stopSpeech();
   readerView.style.display = 'none';
   dropZone.style.display = 'flex';
+  bookBtn.hidden = true;
   state.chapters = [];
-  fileMeta.textContent = 'Drop a PDF or EPUB to begin';
+  fileMeta.textContent = '';
+  setProgress(0);
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
   $('file-input').value = '';
+}
+bookBtn.addEventListener('click', () => {
+  $('book-modal-name').textContent = fileMeta.textContent;
+  openDialog('book-modal');
+});
+$('book-modal-close').addEventListener('click', () => closeDialog('book-modal'));
+$('book-keep-btn').addEventListener('click', () => closeDialog('book-modal'));
+// The current book stays until the new one has actually opened
+$('book-open-btn').addEventListener('click', () => {
+  closeDialog('book-modal');
+  $('file-input').value = '';
+  $('file-input').click();
+});
+closeBtn.addEventListener('click', () => {
+  closeDialog('book-modal');
+  goToStartScreen();
   clearSession();
+  setTimeout(() => $('choose-file-btn').focus(), 0);
 });
 
 chapterSelect.addEventListener('change', () => { loadChapter(parseInt(chapterSelect.value)); savePositionNow(); });
@@ -2500,27 +2753,123 @@ textContent.addEventListener('click', e => {
 });
 
 // Click/scrub the progress bar to jump to position
-$('progress-track').addEventListener('click', e => {
-  const rect = $('progress-track').getBoundingClientRect();
-  const pct  = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+function seekToPct(pct, play = true) {
+  pct = Math.max(0, Math.min(1, pct));
   const wordsOnly = state.words.filter(w => /\S/.test(w));
-  const idx = Math.floor(pct * wordsOnly.length);
-  state.wordIndex = idx;
-  progressFill.style.width = (pct * 100) + '%';
-  unlockTTS();
-  startSpeech(idx);
+  const idx = Math.min(wordsOnly.length - 1, Math.floor(pct * wordsOnly.length));
+  state.wordIndex = Math.max(0, idx);
+  setProgress((pct * 100) + '%');
   // Scroll text to rough position
   textDisplay.scrollTop = textDisplay.scrollHeight * pct;
+  if (play) { unlockTTS(); startSpeech(state.wordIndex); }
+  else if (state.isPlaying) startSpeech(state.wordIndex);
+  savePositionNow();
+}
+progressTrack.addEventListener('click', e => {
+  const rect = progressTrack.getBoundingClientRect();
+  seekToPct((e.clientX - rect.left) / rect.width);
+});
+// Keyboard: arrows ±2%, Page Up/Down ±10%, Home/End
+progressTrack.addEventListener('keydown', e => {
+  const cur = parseFloat(progressTrack.getAttribute('aria-valuenow')) / 100;
+  const step = { ArrowRight: .02, ArrowUp: .02, ArrowLeft: -.02, ArrowDown: -.02, PageUp: .1, PageDown: -.1 }[e.key];
+  let target = null;
+  if (step !== undefined) target = cur + step;
+  else if (e.key === 'Home') target = 0;
+  else if (e.key === 'End') target = .99;
+  if (target === null) return;
+  e.preventDefault();
+  seekToPct(target, false);
 });
 
+// Speed: the label follows the slider; playback restarts once, when you let go
+function speedLabel() { return parseFloat(rateSlider.value).toFixed(1) + '×'; }
 rateSlider.addEventListener('input', () => {
-  rateVal.textContent = parseFloat(rateSlider.value).toFixed(1) + '×';
+  rateVal.textContent = speedLabel();
+  $('speed-chip-val').textContent = speedLabel();
+  rateSlider.setAttribute('aria-valuetext', parseFloat(rateSlider.value).toFixed(1) + ' times');
+});
+rateSlider.addEventListener('change', () => {
+  try { localStorage.setItem('lectio_rate', rateSlider.value); } catch {}
   if (state.isPlaying) { const wi = state.wordIndex; startSpeech(wi); }
 });
+(() => {
+  const saved = parseFloat(localStorage.getItem('lectio_rate'));
+  if (saved >= 0.5 && saved <= 2) { rateSlider.value = saved; rateSlider.dispatchEvent(new Event('input')); }
+})();
+$('speed-btn').addEventListener('click', () => {
+  const panel = $('speed-panel');
+  panel.hidden = !panel.hidden;
+  $('speed-btn').setAttribute('aria-expanded', String(!panel.hidden));
+  if (!panel.hidden) rateSlider.focus();
+});
 
-pitchSlider.addEventListener('input', () => {
-  pitchVal.textContent = parseFloat(pitchSlider.value).toFixed(1);
-  if (state.isPlaying) { const wi = state.wordIndex; startSpeech(wi); }
+// ─── Text size (Settings → Display) ──────────────────────────────────────────
+const TEXT_SIZES = [0.9, 1, 1.15, 1.3, 1.5, 1.75, 2];   // rem; 1.15 is the original size
+let textSizeIdx = 2;
+function applyTextSize() {
+  const anchor = state.wordIndex;
+  document.documentElement.style.setProperty('--reader-size', TEXT_SIZES[textSizeIdx] + 'rem');
+  $('text-size-val').textContent = Math.round(TEXT_SIZES[textSizeIdx] / 1.15 * 100) + '%';
+  $('text-smaller').disabled = textSizeIdx === 0;
+  $('text-larger').disabled  = textSizeIdx === TEXT_SIZES.length - 1;
+  if (state.chapters.length) { state.wordIndex = anchor; scrollToHighlight(); }
+}
+(() => {
+  const i = TEXT_SIZES.indexOf(parseFloat(localStorage.getItem('lectio_text_size')));
+  if (i >= 0) textSizeIdx = i;
+  applyTextSize();
+})();
+function changeTextSize(d) {
+  textSizeIdx = Math.max(0, Math.min(TEXT_SIZES.length - 1, textSizeIdx + d));
+  try { localStorage.setItem('lectio_text_size', TEXT_SIZES[textSizeIdx]); } catch {}
+  applyTextSize();
+}
+$('text-smaller').addEventListener('click', () => changeTextSize(-1));
+$('text-larger').addEventListener('click', () => changeTextSize(1));
+
+// ─── Lock screen, headphones and watch controls (Media Session) ──────────────
+// Android shows these whenever Lectio is playing audio (Azure voices). Device
+// voices play through the system speech engine, which phones don't treat as
+// media, so the lock-screen card may not appear for them.
+function updateMediaMetadata() {
+  if (!('mediaSession' in navigator) || !state.chapters.length) return;
+  const ch = state.chapters[state.currentChapter];
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title:  ch ? ch.title : 'Lectio',
+      artist: fileMeta.textContent.replace(/\.(pdf|epub|docx)$/i, ''),
+      album:  'Lectio',
+      artwork: [
+        { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+        { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+      ],
+    });
+  } catch {}
+}
+if ('mediaSession' in navigator) {
+  const on = (action, fn) => { try { navigator.mediaSession.setActionHandler(action, fn); } catch {} };
+  on('play',          () => { if (!state.isPlaying) playBtn.click(); });
+  on('pause',         () => { if (state.isPlaying) playBtn.click(); });
+  on('stop',          () => { if (state.isPlaying) playBtn.click(); });
+  on('seekbackward',  () => backBtn.click());
+  on('seekforward',   () => fwdBtn.click());
+  on('previoustrack', () => { if (!prevCh.disabled) prevCh.click(); });
+  on('nexttrack',     () => { if (!nextCh.disabled) nextCh.click(); });
+}
+
+// ─── Keyboard shortcuts (desktop) ─────────────────────────────────────────────
+// Space: play/pause · ←/→: previous/next sentence. Ignored while typing, in a
+// dialog, or when the focused control already uses those keys.
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (readerView.style.display !== 'flex' || document.querySelector('dialog[open]')) return;
+  const t = e.target;
+  if (t.closest('input, select, textarea, [role="slider"], [contenteditable]')) return;
+  if (e.key === ' ' && t.closest('button, summary, a')) return; // Space already presses the focused button
+  if (e.key === ' ')            { e.preventDefault(); playBtn.click(); }
+  else if (e.key === 'ArrowLeft')  { e.preventDefault(); backBtn.click(); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); fwdBtn.click(); }
 });
 
 // ─── UI helpers ───────────────────────────────────────────────────────────────
@@ -2528,6 +2877,8 @@ function showReader() {
   hideLoading();
   dropZone.style.display = 'none';
   readerView.style.display = 'flex';
+  bookBtn.hidden = false;
+  updateMediaMetadata();
 }
 
 function showLoading(msg) {
@@ -2546,11 +2897,12 @@ function hideLoading() {
   $('loading-progress-fill').style.width = '0%';
 }
 
+// Errors stay until dismissed or replaced, so there's time to read them
 function showError(msg) {
-  errorMsg.style.display = 'block';
-  errorMsg.textContent = '⚠ ' + msg;
-  setTimeout(() => errorMsg.style.display = 'none', 6000);
+  $('error-text').textContent = '⚠ ' + msg;
+  errorMsg.hidden = false;
 }
+$('error-close').addEventListener('click', () => { errorMsg.hidden = true; });
 
 function setStatus(msg) {
   slog(`status: "${msg}"  (by ${callerName()})`);
@@ -2573,9 +2925,8 @@ function renderDiag() {
   $('diag-log').textContent = head.concat(speechLog).join('\n');
   $('diag-log').scrollTop = $('diag-log').scrollHeight;
 }
-$('app-version').addEventListener('click', () => { renderDiag(); $('diag-modal').classList.remove('hidden'); });
-$('diag-close').addEventListener('click', () => $('diag-modal').classList.add('hidden'));
-$('diag-modal').addEventListener('click', e => { if (e.target === $('diag-modal')) $('diag-modal').classList.add('hidden'); });
+$('diag-open-btn').addEventListener('click', () => { renderDiag(); openDialog('diag-modal'); });
+$('diag-close').addEventListener('click', () => closeDialog('diag-modal'));
 $('diag-clear').addEventListener('click', () => { speechLog.length = 0; renderDiag(); });
 $('diag-copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('diag-log').textContent); slog('(log copied)'); }
@@ -2715,6 +3066,9 @@ document.addEventListener('visibilitychange', async () => {
 // ─── File parsing ─────────────────────────────────────────────────────────────
 async function handleFile(file) {
   if (!file) return;
+  // Keep the open book (if any) until the new one has parsed
+  const prevChapters = state.chapters;
+  stopSpeech();
   showLoading('Opening book…');
   try {
     const ext = file.name.split('.').pop().toLowerCase();
@@ -2731,11 +3085,13 @@ async function handleFile(file) {
     }
 
     fileMeta.textContent = file.name;
+    errorMsg.hidden = true;
     if (db) await dbPut('files', { id: 'current', name: file.name, type: file.type, data: null });
     populateChapters();
     showReader();
 
   } catch (err) {
+    state.chapters = prevChapters;
     hideLoading();
     showError(err.message);
   }
@@ -2993,22 +3349,20 @@ async function restoreSession() {
 function showResumePrompt(filename) {
   const prompt = document.createElement('div');
   prompt.id = 'resume-prompt';
+  prompt.setAttribute('role', 'region');
+  prompt.setAttribute('aria-labelledby', 'resume-title');
   prompt.innerHTML = `
-    <div class="resume-icon">📖</div>
-    <div class="resume-title">Continue reading?</div>
+    <div class="resume-icon" aria-hidden="true">📖</div>
+    <h2 class="resume-title" id="resume-title">Continue reading?</h2>
     <div class="resume-file">${escHtml(filename)}</div>
     <div class="resume-btns">
-      <button class="resume-yes" id="resume-yes-btn">Resume</button>
-      <button class="resume-no" id="resume-no-btn">Start fresh</button>
+      <button type="button" class="resume-yes" id="resume-yes-btn">Resume</button>
+      <button type="button" class="resume-no" id="resume-no-btn">Start fresh</button>
     </div>
-  `;
-  prompt.style.cssText = `
-    position:absolute; inset:0; display:flex; flex-direction:column;
-    align-items:center; justify-content:center; gap:12px;
-    background:var(--bg); border-radius:var(--radius); z-index:10;
   `;
   dropZone.style.position = 'relative';
   dropZone.appendChild(prompt);
+  $('resume-yes-btn').focus();
 
   $('resume-yes-btn').addEventListener('click', async () => {
     prompt.remove();
@@ -3032,6 +3386,7 @@ async function doRestore() {
 
     state.chapters = cached.chapters;
     fileMeta.textContent = saved?.name || 'Your book';
+    errorMsg.hidden = true;
 
     const pos       = await dbGet('position', 'current');
     const chapter   = Math.min(pos?.chapter || 0, state.chapters.length - 1);
@@ -3054,7 +3409,7 @@ async function doRestore() {
 
     renderText();
     const pct = state.wordIndex / Math.max(1, state.words.filter(w => /\S/.test(w)).length);
-    progressFill.style.width = (pct * 100) + '%';
+    setProgress((pct * 100) + '%');
     setTimeout(() => { textDisplay.scrollTop = textDisplay.scrollHeight * pct; }, 100);
 
     setStatus('tap play to resume — ' + state.chapters[chapter].title);
